@@ -15,7 +15,7 @@ task.spawn(function()
     end)
 
     -- abre o Painel Admin (so aparece para quem esta na lista de autorizados do Admin)
-    local ADMIN_URL = "https://raw.githubusercontent.com/feijaocomfarinha869-collab/Fantasma1l-ADMIN/refs/heads/main/FANTASMA1L%20ADMIN?token=GHSAT0AAAAAAEREOAZV35JTNYSHUBZZM4N22Y5KZSQ"
+    local ADMIN_URL = "https://raw.githubusercontent.com/feijaocomfarinha869-collab/Fantasma1l-hub/refs/heads/main/Fantasma1l%20ADMIN%20GAGGDHH"
     task.wait(3)
     local okA, errA = pcall(function() loadstring(game:HttpGet(ADMIN_URL))() end)
     if not okA then warn("[Fantasma1l Hub] Nao consegui abrir o Painel Admin: " .. tostring(errA)) end
