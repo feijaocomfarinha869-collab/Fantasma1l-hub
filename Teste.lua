@@ -15,7 +15,7 @@ task.spawn(function()
     end)
 
     -- abre o Painel Admin (so aparece para quem esta na lista de autorizados do Admin)
-    local ADMIN_URL = "https://raw.githubusercontent.com/feijaocomfarinha869-collab/Fantasma1l-hub/refs/heads/main/Fantasma1l%20ADMIN%20GAGGDHH"
+    local ADMIN_URL = "https://raw.githubusercontent.com/feijaocomfarinha869-collab/Fantasma1l-hub/refs/heads/main/Fantasma1l%20ADMIN.lua"
     task.wait(3)
     local okA, errA = pcall(function() loadstring(game:HttpGet(ADMIN_URL))() end)
     if not okA then warn("[Fantasma1l Hub] Nao consegui abrir o Painel Admin: " .. tostring(errA)) end
@@ -4171,175 +4171,170 @@ end
         end
     })
 
-    -- BLACKHOLE (codigo do usuario, sem a GUI - o botao fica na aba Troll)
+    -- BLACKHOLE (baseado no Black Hole original do Night Hub, portado limpo:
+    -- uma conexao permanente de DescendantAdded + toggle, sem flip-button e
+    -- sem o hack de desligar/religar sozinho no respawn)
     do
-        local Players = game:GetService("Players")
+        local Players    = game:GetService("Players")
         local RunService = game:GetService("RunService")
-        local Workspace = game:GetService("Workspace")
-
+        local Workspace  = game:GetService("Workspace")
         local LocalPlayer = Players.LocalPlayer
-        local character = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-        local humanoidRootPart = character:WaitForChild("HumanoidRootPart")
 
-        -- variaveis do sistema
-        local angle = 1
-        local radius = 15
-        local blackHoleActive = false
-        local Attachment1
-        local DescendantAddedConnection
+        local initialized      = false
+        local blackHoleActive  = false
+        local angle            = 0
+        local radius           = 10
+        local humanoidRootPart, pullAttachment
 
-        -- configuracao de rede (network ownership)
-        if not getgenv().Network then
-            getgenv().Network = {
-                BaseParts = {},
-                Velocity  = Vector3.new(14.46262424, 14.46262424, 14.46262424)
-            }
-
-            getgenv().Network.RetainPart = function(part)
-                if typeof(part) == "Instance" and part:IsA("BasePart") and part:IsDescendantOf(Workspace) then
-                    table.insert(getgenv().Network.BaseParts, part)
-                    part.CustomPhysicalProperties = PhysicalProperties.new(0, 0, 0, 0, 0)
-                    part.CanCollide = false
-                end
-            end
-        end
-
-        -- logica do buraco negro
-        local function SetupPlayer()
+        local function getHRP()
             local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-            humanoidRootPart = char:WaitForChild("HumanoidRootPart")
+            return char:WaitForChild("HumanoidRootPart")
+        end
 
-            local blackHoleFolder = Workspace:FindFirstChild("BlackHoleFolder")
-            if not blackHoleFolder then
-                blackHoleFolder = Instance.new("Folder")
-                blackHoleFolder.Name = "BlackHoleFolder"
-                blackHoleFolder.Parent = Workspace
-            end
+        -- cria (ou recria, apos respawn) o ponto invisivel que puxa as pecas
+        local function createTarget()
+            humanoidRootPart = getHRP()
 
-            local blackHolePart = blackHoleFolder:FindFirstChild("BlackHolePart")
-            if not blackHolePart then
-                blackHolePart = Instance.new("Part")
-                blackHolePart.Name = "BlackHolePart"
-                blackHolePart.Anchored = true
-                blackHolePart.CanCollide = false
-                blackHolePart.Transparency = 1
-                blackHolePart.Size = Vector3.new(1, 1, 1)
-                blackHolePart.Parent = blackHoleFolder
-            end
+            local folder = Instance.new("Folder", Workspace)
+            folder.Name = "F1L_BlackHole"
+            local part = Instance.new("Part", folder)
+            part.Anchored     = true
+            part.CanCollide   = false
+            part.Transparency = 1
+            pullAttachment = Instance.new("Attachment", part)
+        end
 
-            if not Attachment1 or not Attachment1.Parent then
-                Attachment1 = Instance.new("Attachment")
-                Attachment1.Parent = blackHolePart
+        -- registra a peca pra ter a velocidade dela forcada todo frame
+        -- (e o que garante posse da fisica mesmo em jogos FE)
+        local function retainPart(part)
+            if typeof(part) == "Instance" and part:IsA("BasePart") and part:IsDescendantOf(Workspace) then
+                table.insert(getgenv().Network.BaseParts, part)
+                part.CustomPhysicalProperties = PhysicalProperties.new(0, 0, 0, 0, 0)
+                part.CanCollide = false
             end
         end
 
-        SetupPlayer()
-
-        local function EnablePartControl()
+        local function enableNetworkOwnership()
             LocalPlayer.ReplicationFocus = Workspace
             RunService.Heartbeat:Connect(function()
-                pcall(function()
-                    sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge)
-                end)
+                pcall(function() sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge) end)
                 for _, part in pairs(getgenv().Network.BaseParts) do
-                    if part:IsDescendantOf(Workspace) then
+                    if part and part.Parent and part:IsA("BasePart") then
                         part.Velocity = getgenv().Network.Velocity
                     end
                 end
             end)
         end
-        EnablePartControl()
 
-        local function ForcePart(v)
-            if v:IsA("BasePart") and not v.Anchored and v.Parent then
-                if v.Parent:FindFirstChild("Humanoid") or v.Parent:FindFirstChild("Head") or v.Name == "Handle" then
-                    return
+        -- prepara uma peca solta pra ser puxada ate o ponto invisivel
+        local function pullPart(part)
+            if not (part:IsA("Part") and not part.Anchored and part.Parent) then return end
+            if part.Parent:FindFirstChild("Humanoid") or part.Parent:FindFirstChild("Head") or part.Name == "Handle" then return end
+
+            for _, mover in ipairs(part:GetChildren()) do
+                if mover:IsA("BodyAngularVelocity") or mover:IsA("BodyForce") or mover:IsA("BodyGyro")
+                    or mover:IsA("BodyPosition") or mover:IsA("BodyThrust") or mover:IsA("BodyVelocity")
+                    or mover:IsA("RocketPropulsion") then
+                    mover:Destroy()
                 end
-
-                for _, x in pairs(v:GetChildren()) do
-                    if x:IsA("BodyAngularVelocity") or x:IsA("BodyForce")
-                    or x:IsA("BodyGyro") or x:IsA("BodyPosition")
-                    or x:IsA("BodyThrust") or x:IsA("BodyVelocity")
-                    or x:IsA("RocketPropulsion") then
-                        x:Destroy()
-                    end
-                end
-                if v:FindFirstChild("Attachment") then v.Attachment:Destroy() end
-                if v:FindFirstChild("AlignPosition") then v.AlignPosition:Destroy() end
-                if v:FindFirstChild("Torque") then v.Torque:Destroy() end
-
-                v.CanCollide = false
-
-                local Torque = Instance.new("Torque", v)
-                Torque.Torque = Vector3.new(1000000, 1000000, 1000000)
-
-                local AlignPosition = Instance.new("AlignPosition", v)
-                local Attachment2 = Instance.new("Attachment", v)
-
-                Torque.Attachment0 = Attachment2
-                AlignPosition.MaxForce = math.huge
-                AlignPosition.MaxVelocity = math.huge
-                AlignPosition.Responsiveness = 500
-                AlignPosition.Attachment0 = Attachment2
-                AlignPosition.Attachment1 = Attachment1
             end
+            local oldAttach = part:FindFirstChild("Attachment")
+            if oldAttach then oldAttach:Destroy() end
+            local oldAlign = part:FindFirstChild("AlignPosition")
+            if oldAlign then oldAlign:Destroy() end
+            local oldTorque = part:FindFirstChild("Torque")
+            if oldTorque then oldTorque:Destroy() end
+
+            part.CanCollide = false
+            pcall(retainPart, part)
+
+            local torque = Instance.new("Torque", part)
+            torque.Torque = Vector3.new(1000000, 1000000, 1000000)
+
+            local attach = Instance.new("Attachment", part)
+            torque.Attachment0 = attach
+
+            local align = Instance.new("AlignPosition", part)
+            align.MaxForce       = math.huge
+            align.MaxVelocity    = math.huge
+            align.Responsiveness = 500
+            align.Attachment0    = attach
+            align.Attachment1    = pullAttachment
         end
 
-        local function toggleBlackHole()
-            blackHoleActive = not blackHoleActive
-
-            if blackHoleActive then
-                for _, v in ipairs(Workspace:GetDescendants()) do
-                    ForcePart(v)
+        -- fica girando ao redor de VOCE, puxando tudo o que esta preso ao ponto
+        local function spinAroundMe()
+            task.spawn(function()
+                while blackHoleActive and pullAttachment and pullAttachment.Parent
+                    and humanoidRootPart and humanoidRootPart.Parent
+                    and RunService.RenderStepped:Wait() do
+                    angle = angle + math.rad(2)
+                    pullAttachment.WorldCFrame = humanoidRootPart.CFrame
+                        * CFrame.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
                 end
-
-                DescendantAddedConnection = Workspace.DescendantAdded:Connect(function(v)
-                    if blackHoleActive then
-                        task.wait(0.1)
-                        ForcePart(v)
-                    end
-                end)
-
-                task.spawn(function()
-                    while blackHoleActive and RunService.RenderStepped:Wait() do
-                        angle = angle + math.rad(3)
-                        local offsetX = math.cos(angle) * radius
-                        local offsetZ = math.sin(angle) * radius
-
-                        if humanoidRootPart and humanoidRootPart.Parent then
-                            Attachment1.WorldCFrame = humanoidRootPart.CFrame * CFrame.new(offsetX, 5, offsetZ)
-                        end
-                    end
-                end)
-            else
-                if DescendantAddedConnection then
-                    DescendantAddedConnection:Disconnect()
-                    DescendantAddedConnection = nil
-                end
-                if Attachment1 then
-                    Attachment1.WorldCFrame = CFrame.new(0, -5000, 0)
-                end
-            end
-
-            F1L.notify("Black Hole", blackHoleActive and "Black Hole ligado." or "Black Hole desligado.", 3)
+            end)
         end
 
-        -- respawn
-        LocalPlayer.CharacterAdded:Connect(function()
-            task.wait(1)
-            SetupPlayer()
-            if blackHoleActive then
-                toggleBlackHole() -- desliga
-                toggleBlackHole() -- liga novamente
+        -- monta tudo UMA vez so (igual o Night Hub): a conexao de DescendantAdded
+        -- fica sempre ligada e so age quando blackHoleActive estiver true, entao
+        -- nunca precisa desconectar/reconectar toda hora que o toggle muda
+        local function setupBlackHole()
+            if initialized then return end
+            if type(getgenv) ~= "function" then
+                F1L.notify("Black Hole", "Esse executor nao suporta o Black Hole.", 4)
+                return
             end
-        end)
+            initialized = true
+            Workspace.FallenPartsDestroyHeight = -math.huge
+
+            createTarget()
+
+            if not getgenv().Network then
+                getgenv().Network = {
+                    BaseParts = {},
+                    Velocity  = Vector3.new(14.46262424, 14.46262424, 14.46262424),
+                }
+                getgenv().Network.RetainPart = retainPart
+                enableNetworkOwnership()
+            end
+
+            Workspace.DescendantAdded:Connect(function(part)
+                if blackHoleActive then pullPart(part) end
+            end)
+
+            LocalPlayer.CharacterAdded:Connect(function()
+                createTarget()
+                if blackHoleActive then
+                    for _, part in ipairs(Workspace:GetDescendants()) do
+                        pcall(pullPart, part)
+                    end
+                    spinAroundMe()
+                end
+            end)
+        end
+
+        local function setBlackHole(on)
+            setupBlackHole()
+            blackHoleActive = on
+
+            if blackHoleActive then
+                for _, part in ipairs(Workspace:GetDescendants()) do
+                    pcall(pullPart, part)
+                end
+                spinAroundMe()
+            elseif pullAttachment then
+                pullAttachment.WorldCFrame = CFrame.new(0, -1000, 0)
+            end
+
+            F1L.notify("Black Hole", blackHoleActive and "Black Hole ativado! Puxando tudo pra voce." or "Black Hole desativado.", 3)
+        end
 
         Troll:AddSection({ Name = "Black Hole" })
-        Troll:AddButton({
+        Troll:AddToggle({
             Name = "Black Hole",
-            Description = "Activating this will pull parts towards your character",
-            Callback = function()
-                toggleBlackHole()
+            Default = false,
+            Callback = function(value)
+                setBlackHole(value)
             end
         })
     end
