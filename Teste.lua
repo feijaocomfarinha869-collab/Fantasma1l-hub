@@ -2251,6 +2251,7 @@ do
     F1L.getHRP = getHRP
 
     local function applyNetworkBypass()
+        if F1L.pauseNetBypass then return end -- Black Hole ligado: ele cuida do SimulationRadius sozinho (igual Night Hub)
         pcall(function()
             if sethiddenproperty then
                 sethiddenproperty(LocalPlayer, "MaximumSimulationRadius", math.huge)
@@ -4399,6 +4400,7 @@ end
             Name = "Black Hole",
             Default = false,
             Callback = function(value145)
+                F1L.pauseNetBypass = value145 and true or false
                 v27.Fantasma1l_BlackHole(value145)
             end,
         })
