@@ -4171,175 +4171,218 @@ end
         end
     })
 
-    -- BLACKHOLE (baseado no Black Hole original do Night Hub, portado limpo:
-    -- uma conexao permanente de DescendantAdded + toggle, sem flip-button e
-    -- sem o hack de desligar/religar sozinho no respawn)
-    do
-        local Players    = game:GetService("Players")
-        local RunService = game:GetService("RunService")
-        local Workspace  = game:GetService("Workspace")
-        local LocalPlayer = Players.LocalPlayer
+function v27.Night_SetupBlackHole()
+                                            local f99, v347, f100, f101
 
-        local initialized      = false
-        local blackHoleActive  = false
-        local angle            = 0
-        local radius           = 10
-        local humanoidRootPart, pullAttachment
+                                            if v62 then
+                                              return
+                                            elseif type(getgenv) ~= "function" then
+                                              f2("Este executor não oferece suporte ao Black Hole.")
+                                              return
+                                            else
+                                              v62 = true
+                                              v26.FallenPartsDestroyHeight = -math.huge
 
-        local function getHRP()
-            local char = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-            return char:WaitForChild("HumanoidRootPart")
-        end
+                                              function f99()
+                                                local humanoidRootPart21 = (localPlayer.Character
+                                                  or localPlayer.CharacterAdded:Wait()):WaitForChild("HumanoidRootPart")
 
-        -- cria (ou recria, apos respawn) o ponto invisivel que puxa as pecas
-        local function createTarget()
-            humanoidRootPart = getHRP()
+                                                local nightBlackHole = Instance.new(
+                                                  "Folder", v26
+                                                )
 
-            local folder = Instance.new("Folder", Workspace)
-            folder.Name = "F1L_BlackHole"
-            local part = Instance.new("Part", folder)
-            part.Anchored     = true
-            part.CanCollide   = false
-            part.Transparency = 1
-            pullAttachment = Instance.new("Attachment", part)
-        end
+                                                nightBlackHole.Name = "NightBlackHole"
 
-        -- registra a peca pra ter a velocidade dela forcada todo frame
-        -- (e o que garante posse da fisica mesmo em jogos FE)
-        local function retainPart(part)
-            if typeof(part) == "Instance" and part:IsA("BasePart") and part:IsDescendantOf(Workspace) then
-                table.insert(getgenv().Network.BaseParts, part)
-                part.CustomPhysicalProperties = PhysicalProperties.new(0, 0, 0, 0, 0)
-                part.CanCollide = false
-            end
-        end
+                                                local instance3 = Instance.new(
+                                                  "Part", nightBlackHole
+                                                )
 
-        local function enableNetworkOwnership()
-            LocalPlayer.ReplicationFocus = Workspace
-            RunService.Heartbeat:Connect(function()
-                pcall(function() sethiddenproperty(LocalPlayer, "SimulationRadius", math.huge) end)
-                for _, part in pairs(getgenv().Network.BaseParts) do
-                    if part and part.Parent and part:IsA("BasePart") then
-                        part.Velocity = getgenv().Network.Velocity
-                    end
-                end
-            end)
-        end
+                                                local instance4 = Instance.new(
+                                                  "Attachment", instance3
+                                                )
 
-        -- prepara uma peca solta pra ser puxada ate o ponto invisivel
-        local function pullPart(part)
-            if not (part:IsA("Part") and not part.Anchored and part.Parent) then return end
-            if part.Parent:FindFirstChild("Humanoid") or part.Parent:FindFirstChild("Head") or part.Name == "Handle" then return end
+                                                instance3.Anchored = true
+                                                instance3.CanCollide = false
+                                                instance3.Transparency = 1
 
-            for _, mover in ipairs(part:GetChildren()) do
-                if mover:IsA("BodyAngularVelocity") or mover:IsA("BodyForce") or mover:IsA("BodyGyro")
-                    or mover:IsA("BodyPosition") or mover:IsA("BodyThrust") or mover:IsA("BodyVelocity")
-                    or mover:IsA("RocketPropulsion") then
-                    mover:Destroy()
-                end
-            end
-            local oldAttach = part:FindFirstChild("Attachment")
-            if oldAttach then oldAttach:Destroy() end
-            local oldAlign = part:FindFirstChild("AlignPosition")
-            if oldAlign then oldAlign:Destroy() end
-            local oldTorque = part:FindFirstChild("Torque")
-            if oldTorque then oldTorque:Destroy() end
+                                                return humanoidRootPart21, instance4
+                                              end
 
-            part.CanCollide = false
-            pcall(retainPart, part)
+                                              local v348
+                                              v110, v348 = f99()
+                                              v111 = v348
+                                              v347 = getgenv()
 
-            local torque = Instance.new("Torque", part)
-            torque.Torque = Vector3.new(1000000, 1000000, 1000000)
+                                              if not v347.Network then
+                                                v347.Network = {
+                                                  BaseParts = {},
+                                                  Velocity = Vector3.new(
+                                                    14.46262424, 14.46262424, 14.46262424
+                                                  ),
+                                                }
 
-            local attach = Instance.new("Attachment", part)
-            torque.Attachment0 = attach
+                                                function v347.Network.RetainPart(p114)
+                                                  if typeof(p114) == "Instance"
+                                                    and p114:IsA("BasePart")
+                                                    and p114:IsDescendantOf(v26) then
+                                                    table.insert(v347.Network.BaseParts, p114)
 
-            local align = Instance.new("AlignPosition", part)
-            align.MaxForce       = math.huge
-            align.MaxVelocity    = math.huge
-            align.Responsiveness = 500
-            align.Attachment0    = attach
-            align.Attachment1    = pullAttachment
-        end
+                                                    p114.CustomPhysicalProperties = PhysicalProperties.new(
+                                                      0, 0, 0, 0, 0
+                                                    )
 
-        -- fica girando ao redor de VOCE, puxando tudo o que esta preso ao ponto
-        local function spinAroundMe()
-            task.spawn(function()
-                while blackHoleActive and pullAttachment and pullAttachment.Parent
-                    and humanoidRootPart and humanoidRootPart.Parent
-                    and RunService.RenderStepped:Wait() do
-                    angle = angle + math.rad(2)
-                    pullAttachment.WorldCFrame = humanoidRootPart.CFrame
-                        * CFrame.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
-                end
-            end)
-        end
+                                                    p114.CanCollide = false
+                                                  end
+                                                end
 
-        -- monta tudo UMA vez so (igual o Night Hub): a conexao de DescendantAdded
-        -- fica sempre ligada e so age quando blackHoleActive estiver true, entao
-        -- nunca precisa desconectar/reconectar toda hora que o toggle muda
-        local function setupBlackHole()
-            if initialized then return end
-            if type(getgenv) ~= "function" then
-                F1L.notify("Black Hole", "Esse executor nao suporta o Black Hole.", 4)
-                return
-            end
-            initialized = true
-            Workspace.FallenPartsDestroyHeight = -math.huge
+                                                local function f102()
+                                                  localPlayer.ReplicationFocus = v26
 
-            createTarget()
+                                                  runService.Heartbeat:Connect(function()
+                                                    pcall(function()
+                                                      sethiddenproperty(
+                                                        localPlayer, "SimulationRadius",
+                                                        math.huge
+                                                      )
+                                                    end)
 
-            if not getgenv().Network then
-                getgenv().Network = {
-                    BaseParts = {},
-                    Velocity  = Vector3.new(14.46262424, 14.46262424, 14.46262424),
-                }
-                getgenv().Network.RetainPart = retainPart
-                enableNetworkOwnership()
-            end
+                                                    for key10, value126 in pairs(v347.Network.BaseParts) do
+                                                      if value126 and value126.Parent
+                                                        and value126:IsA("BasePart") then
+                                                        value126.Velocity = v347.Network.Velocity
+                                                      end
+                                                    end
+                                                  end)
+                                                end
 
-            Workspace.DescendantAdded:Connect(function(part)
-                if blackHoleActive then pullPart(part) end
-            end)
+                                                f102()
+                                              end
 
-            LocalPlayer.CharacterAdded:Connect(function()
-                createTarget()
-                if blackHoleActive then
-                    for _, part in ipairs(Workspace:GetDescendants()) do
-                        pcall(pullPart, part)
-                    end
-                    spinAroundMe()
-                end
-            end)
-        end
+                                              function f100(p115)
+                                                if p115:IsA("Part") and not p115.Anchored
+                                                  and p115.Parent
+                                                  and not p115.Parent:FindFirstChild("Humanoid")
+                                                  and not p115.Parent:FindFirstChild("Head")
+                                                  and p115.Name ~= "Handle" then
+                                                  local v349, v350 = p115:GetChildren()
 
-        local function setBlackHole(on)
-            setupBlackHole()
-            blackHoleActive = on
+                                                  for key11, value127 in next, v349, v350 do
+                                                    if value127:IsA("BodyAngularVelocity")
+                                                      or value127:IsA("BodyForce")
+                                                      or value127:IsA("BodyGyro")
+                                                      or value127:IsA("BodyPosition")
+                                                      or value127:IsA("BodyThrust")
+                                                      or value127:IsA("BodyVelocity")
+                                                      or value127:IsA("RocketPropulsion") then
+                                                      value127:Destroy()
+                                                    end
+                                                  end
 
-            if blackHoleActive then
-                for _, part in ipairs(Workspace:GetDescendants()) do
-                    pcall(pullPart, part)
-                end
-                spinAroundMe()
-            elseif pullAttachment then
-                pullAttachment.WorldCFrame = CFrame.new(0, -1000, 0)
-            end
+                                                  if p115:FindFirstChild("Attachment") then
+                                                    p115:FindFirstChild("Attachment"):Destroy()
+                                                  end
 
-            F1L.notify("Black Hole", blackHoleActive and "Black Hole ativado! Puxando tudo pra voce." or "Black Hole desativado.", 3)
-        end
+                                                  if p115:FindFirstChild("AlignPosition") then
+                                                    p115:FindFirstChild("AlignPosition"):Destroy()
+                                                  end
 
-        Troll:AddSection({ Name = "Black Hole" })
-        Troll:AddToggle({
-            Name = "Black Hole",
-            Default = false,
-            Callback = function(value)
-                setBlackHole(value)
-            end
-        })
-    end
+                                                  if p115:FindFirstChild("Torque") then
+                                                    p115:FindFirstChild("Torque"):Destroy()
+                                                  end
 
+                                                  p115.CanCollide = false
 
+                                                  local instance5 = Instance.new("Torque", p115)
+
+                                                  instance5.Torque = Vector3.new(
+                                                    1000000, 1000000, 1000000
+                                                  )
+
+                                                  local instance6 = Instance.new(
+                                                    "AlignPosition", p115
+                                                  )
+
+                                                  local instance7 = Instance.new(
+                                                    "Attachment", p115
+                                                  )
+
+                                                  instance5.Attachment0 = instance7
+
+                                                  instance6.MaxForce = math.huge
+                                                  instance6.MaxVelocity = math.huge
+                                                  instance6.Responsiveness = 500
+                                                  instance6.Attachment0 = instance7
+                                                  instance6.Attachment1 = v111
+                                                end
+                                              end
+
+                                              function f101()
+                                                task.spawn(function()
+                                                  while v63 and v111 and v110
+                                                    and runService.RenderStepped:Wait() do
+                                                    v64 = v64 + math.rad(2)
+                                                    local v351 = math.cos(v64)
+                                                    local v352 = math.sin(v64)
+
+                                                    v111.WorldCFrame = v110.CFrame * CFrame.new(
+                                                      v351 * 10, 0, v352 * 10
+                                                    )
+                                                  end
+                                                end)
+                                              end
+
+                                              localPlayer.CharacterAdded:Connect(function()
+                                                local v353
+                                                v110, v353 = f99()
+                                                v111 = v353
+
+                                                if v63 then
+                                                  local v354, v355 = v26:GetDescendants()
+
+                                                  for key12, value128 in next, v354, v355 do
+                                                    f100(value128)
+                                                  end
+
+                                                  f101()
+                                                end
+                                              end)
+
+                                              v26.DescendantAdded:Connect(function(descendant2)
+                                                if v63 then
+                                                  f100(descendant2)
+                                                end
+                                              end)
+
+                                              function f40(p116)
+                                                v63 = p116
+
+                                                if v63 then
+                                                  local v356, v357 = v26:GetDescendants()
+
+                                                  for key13, value129 in next, v356, v357 do
+                                                    f100(value129)
+                                                  end
+
+                                                  f101()
+                                                elseif v111 then
+                                                  v111.WorldCFrame = CFrame.new(0, -1000, 0)
+                                                end
+                                              end
+
+                                              return
+                                            end
+                                          end
+
+                                          function v27.Night_BlackHole(p117)
+                                            v27.Night_SetupBlackHole()
+
+                                            if f40 then
+                                              f40(p117)
+
+                                              f2(p117 and "Black Hole ativado!"
+                                                or "Black Hole desativado!")
+                                            end
+                                          end
 
     Troll:AddButton({
         Name = "Bring Player",
