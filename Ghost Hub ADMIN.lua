@@ -29,8 +29,8 @@ pcall(function()
 end)
 
 local COMMAND_WHITELIST = {
-    ["Fantasma1l40"] = true,
     ["Name"] = true,
+    ["darkadm_ofc"] = true,
 }
 
 local function isWhitelisted(player)
@@ -2162,7 +2162,7 @@ ExpansionTab:Button({
 
 local ranks = {
     fantasma1l40 = { "DONO" },
-    NAME = { "ADMIN" },
+    darkadm_ofc = { "ADMIN" },
     influencer1 = { "INFLUENCER" },
 }
 
@@ -2208,35 +2208,6 @@ local function putTag(p)
     local sizeConstraint = Instance.new("UITextSizeConstraint")
     sizeConstraint.MaxTextSize = 40
     sizeConstraint.Parent = lb
-end
-
-for _, p in ipairs(Players:GetPlayers()) do
-    putTag(p)
-    p.CharacterAdded:Connect(function()
-        task.wait(0.4)
-        putTag(p)
-    end)
-end
-
-Players.PlayerAdded:Connect(function(p)
-    putTag(p)
-    p.CharacterAdded:Connect(function()
-        task.wait(0.4)
-        putTag(p)
-    end)
-end)
-
-Players.PlayerRemoving:Connect(function(p)
-    killTag(p)
-end)
-
-task.delay(1, updateAllDropdowns)
-
-print("Ghost Hub Admin Carregado.") 220, 255))
-        fx.LightEmission = 1
-        fx.LightInfluence = 0
-        fx.Parent = tr
-    end
 end
 
 for _, p in ipairs(Players:GetPlayers()) do
