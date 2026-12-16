@@ -29,7 +29,7 @@ pcall(function()
 end)
 
 local COMMAND_WHITELIST = {
-    ["Name"] = true,
+    ["fantasma1l40"] = true,
     ["darkadm_ofc"] = true,
 }
 
