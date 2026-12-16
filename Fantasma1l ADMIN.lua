@@ -818,7 +818,7 @@ task.spawn(function()
     bg.BorderSizePixel = 0
     bg.Image = "rbxassetid://106727648293359"
     bg.ScaleType = Enum.ScaleType.Crop
-    bg.ImageTransparency = 0.45
+    bg.ImageTransparency = 0.25
     bg.ZIndex = 1
     bg.Parent = frame
 
