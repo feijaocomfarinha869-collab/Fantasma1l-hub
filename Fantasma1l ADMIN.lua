@@ -139,6 +139,41 @@ local loopKillThread = nil
 local isTeleportingBackrooms = false
 local previousBackroomsCFrame = nil
 
+local SUK_AUDIO = "rbxassetid://9114239283"
+local sukBusy = false
+local sukAbort = false
+local SUK_ACCEPT = true
+local SUK_DMG_PCT = 0.5
+
+local gojoBusy = false
+local gojoAbort = false
+local gojoCdEnd = 0
+local gojoToken = 0
+
+local GOJO_COOLDOWN = 20
+local GOJO_HOLD = 9.5
+local GOJO_HOLE_STUDS = 150
+local GOJO_SOUND = "rbxassetid://6667923288"
+local GOJO_COSMOS_SKY = "108682468477856"
+local GOJO_ANIM = "rbxassetid://15489784732"
+local gojoLow = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
+
+local GOJO_WHITE = Color3.new(1, 1, 1)
+local GOJO_CYAN = Color3.fromRGB(150, 220, 255)
+local GOJO_OLIVE = Color3.fromRGB(128, 128, 0)
+local GOJO_LIGHT_KEYS = { "Ambient", "OutdoorAmbient", "Brightness", "ClockTime", "FogColor", "FogStart", "FogEnd", "ExposureCompensation" }
+local GOJO_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+local GOJO_RAINBOW = ColorSequence.new({
+    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)),
+    ColorSequenceKeypoint.new(0.15, Color3.fromRGB(255, 220, 150)),
+    ColorSequenceKeypoint.new(0.30, Color3.fromRGB(190, 255, 170)),
+    ColorSequenceKeypoint.new(0.45, Color3.fromRGB(140, 220, 255)),
+    ColorSequenceKeypoint.new(0.60, Color3.fromRGB(170, 140, 255)),
+    ColorSequenceKeypoint.new(0.75, Color3.fromRGB(255, 160, 220)),
+    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 255, 255)),
+})
+
 local function sendChatMessage(msg)
     pcall(function()
         if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
@@ -467,11 +502,13 @@ local function CastigoPlayer(targetPlayer)
 
     parts.Base.Size = Vector3.new(jailSize, 0.5, jailSize)
     parts.Base.Position = castigoPosition - Vector3.new(0, 3, 0)
-    parts.Base.Anchored = true; parts.Base.CanCollide = true
+    parts.Base.Anchored = true
+    parts.Base.CanCollide = true
 
     parts.Roof.Size = Vector3.new(jailSize, 0.5, jailSize)
     parts.Roof.Position = parts.Base.Position + Vector3.new(0, jailSize, 0)
-    parts.Roof.Anchored = true; parts.Roof.CanCollide = true
+    parts.Roof.Anchored = true
+    parts.Roof.CanCollide = true
 
     local wallConfigs = {
         { size = Vector3.new(0.5, jailSize, jailSize), position = parts.Base.Position + Vector3.new( jailSize/2, jailSize/2, 0) },
@@ -482,8 +519,10 @@ local function CastigoPlayer(targetPlayer)
 
     for i, config in ipairs(wallConfigs) do
         local wall = parts["Wall" .. i]
-        wall.Size = config.size; wall.Position = config.position
-        wall.Anchored = true; wall.CanCollide = true
+        wall.Size = config.size
+        wall.Position = config.position
+        wall.Anchored = true
+        wall.CanCollide = true
     end
 
     local imageId = "rbxassetid://7409940017"
@@ -648,6 +687,963 @@ local function unbackrooms()
         task.wait(0.5)
         screenGui:Destroy()
     end
+end
+
+local function runSukunaDomain(senderName)
+    if sukBusy then return end
+
+    local sp = Players:FindFirstChild(senderName)
+    local sc = sp and sp.Character
+    local sh = sc and sc:FindFirstChild("HumanoidRootPart")
+    local sHum = sc and sc:FindFirstChildOfClass("Humanoid")
+    if not sh or not sHum or sHum.Health <= 0 then return end
+
+    sukBusy = true
+    sukAbort = false
+
+    local iAmCaster = (senderName == LocalPlayer.Name)
+    local casterPos = sh.Position
+    local myChar, myHrp, myHum
+
+    if iAmCaster then
+        myChar = LocalPlayer.Character
+        myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+        if not myHrp or not myHum or myHum.Health <= 0 then
+            sukBusy = false
+            return
+        end
+    end
+
+    local near = iAmCaster or (LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+        and (LocalPlayer.Character.HumanoidRootPart.Position - casterPos).Magnitude <= 60)
+
+    local function mkp(parent, size, cf, color, mat, transp, shape)
+        local p = Instance.new("Part")
+        p.Anchored = true
+        p.CanCollide = false
+        p.CanQuery = false
+        p.CanTouch = false
+        p.CastShadow = false
+        if shape then p.Shape = shape end
+        p.Size = size
+        p.CFrame = cf
+        p.Color = color
+        p.Material = mat or Enum.Material.SmoothPlastic
+        p.Transparency = transp or 0
+        p.Parent = parent
+        return p
+    end
+
+    local function tw(obj, t, props, style, dir)
+        local tween = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+        tween:Play()
+        return tween
+    end
+
+    local folder = Instance.new("Folder")
+    folder.Name = "SukunaDomain"
+    folder.Parent = workspace
+
+    if near then
+        local sphere = mkp(folder, Vector3.new(1, 1, 1), CFrame.new(casterPos), Color3.new(0, 0, 0), nil, 0, Enum.PartType.Ball)
+        local shell = mkp(folder, Vector3.new(1, 1, 1), CFrame.new(casterPos), Color3.fromRGB(150, 220, 255), Enum.Material.Neon, 0.85, Enum.PartType.Ball)
+        tw(sphere, 0.7, { Size = Vector3.new(22, 22, 22) }, Enum.EasingStyle.Back)
+        tw(shell, 0.7, { Size = Vector3.new(26, 26, 26) }, Enum.EasingStyle.Back)
+        task.delay(1.1, function()
+            pcall(function()
+                tw(sphere, 0.3, { Size = Vector3.new(1, 1, 1) })
+                tw(shell, 0.3, { Size = Vector3.new(1, 1, 1), Transparency = 1 })
+            end)
+        end)
+    end
+
+    if iAmCaster then sHum.WalkSpeed = 0 end
+
+    pcall(function()
+        local snd = Instance.new("Sound", sh)
+        snd.SoundId = SUK_AUDIO
+        snd.Volume = 5
+        snd:Play()
+        Debris:AddItem(snd, 20)
+    end)
+
+    task.wait(1.1)
+
+    if sukAbort then
+        pcall(function() folder:Destroy() end)
+        if iAmCaster then sHum.WalkSpeed = 16 end
+        sukBusy = false
+        return
+    end
+
+    if not iAmCaster then
+        if near and SUK_ACCEPT ~= false then
+            local tHum = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+            if tHum and tHum.Health > 0 then
+                local total = tHum.MaxHealth * SUK_DMG_PCT
+                local ticks = 20
+                for _ = 1, ticks do
+                    if sukAbort or tHum.Health <= 0 then break end
+                    pcall(function() tHum:TakeDamage(total / ticks) end)
+                    task.wait(0.5)
+                end
+            end
+        else
+            task.wait(3)
+        end
+        pcall(function() folder:Destroy() end)
+        sukBusy = false
+        return
+    end
+
+    local saved = {}
+    local hiddenAtm, hiddenSky = {}, {}
+    local atm, sky
+    local returnCF = myHrp.CFrame
+    local C = Vector3.new(((tonumber(sp.UserId) or 0) % 40) * 800, 9503, 500)
+    local spawnSpot = CFrame.lookAt(C + Vector3.new(0, 8, 40), C + Vector3.new(0, 4, 0))
+
+    for _, k in ipairs({ "Ambient", "OutdoorAmbient", "Brightness", "ClockTime", "FogColor", "FogStart", "FogEnd", "ExposureCompensation" }) do
+        pcall(function() saved[k] = Lighting[k] end)
+    end
+
+    pcall(function()
+        for _, c in ipairs(Lighting:GetChildren()) do
+            if c:IsA("Atmosphere") then
+                table.insert(hiddenAtm, c)
+                c.Parent = nil
+            elseif c:IsA("Sky") then
+                table.insert(hiddenSky, c)
+                c.Parent = nil
+            end
+        end
+    end)
+
+    local floorPart = mkp(folder, Vector3.new(500, 4, 500), CFrame.new(C), Color3.fromRGB(8, 14, 40), Enum.Material.SmoothPlastic, 0)
+    floorPart.CanCollide = true
+
+    for _, off in ipairs({ Vector3.new(-250, 120, 0), Vector3.new(250, 120, 0), Vector3.new(0, 120, -250), Vector3.new(0, 120, 250), Vector3.new(0, 245, 0) }) do
+        local b = mkp(folder, Vector3.new(500, 500, 4), CFrame.new(C + off), Color3.new(1, 1, 1), nil, 1)
+        b.CanCollide = true
+    end
+
+    pcall(function() Lighting.ClockTime = 0 end)
+    pcall(function() Lighting.Ambient = Color3.fromRGB(90, 90, 110) end)
+    pcall(function() Lighting.OutdoorAmbient = Color3.fromRGB(90, 90, 110) end)
+
+    sky = Instance.new("Sky")
+    sky.Name = "SukunaSky"
+    sky.StarCount = 0
+    sky.CelestialBodiesShown = false
+    sky.Parent = Lighting
+
+    atm = Instance.new("Atmosphere")
+    atm.Name = "SukunaAtmosphere"
+    atm.Color = Color3.fromRGB(255, 0, 0)
+    atm.Decay = Color3.fromRGB(190, 0, 0)
+    atm.Density = 0.6
+    atm.Offset = 1
+    atm.Glare = 0
+    atm.Haze = 10
+    atm.Parent = Lighting
+
+    myHrp.AssemblyLinearVelocity = Vector3.zero
+    myHrp.CFrame = spawnSpot
+    notifyDomain("Sukuna", "Santuario Malevolente ativado.")
+
+    if type(buildMalevolentShrine) == "function" then
+        local shrine = buildMalevolentShrine(folder)
+        if shrine and shrine.PrimaryPart then
+            local floorTop = C.Y + 2
+            local bcf, bs = shrine:GetBoundingBox()
+            local bo = shrine:GetPivot().Position.Y - (bcf.Position.Y - bs.Y / 2)
+            local tcf = CFrame.new(C.X, floorTop + bo, C.Z - 40)
+            local scf = tcf * CFrame.new(0, -45, 0)
+            shrine:PivotTo(scf)
+            for i = 1, 50 do
+                local a = i / 50
+                shrine:PivotTo(scf:Lerp(tcf, a * a * (3 - 2 * a)))
+                task.wait(0.015)
+            end
+            shrine:PivotTo(tcf)
+        end
+    end
+
+    local cam = workspace.CurrentCamera
+    local shakeName = "SukunaShake" .. tostring(math.random(1, 1000000))
+    local shake = 0
+    RunService:BindToRenderStep(shakeName, Enum.RenderPriority.Camera.Value + 1, function()
+        if shake > 0.01 and cam then
+            local s = shake
+            cam.CFrame = cam.CFrame
+                * CFrame.Angles((math.random() - 0.5) * 0.05 * s, (math.random() - 0.5) * 0.05 * s, (math.random() - 0.5) * 0.08 * s)
+                + Vector3.new((math.random() - 0.5) * 0.6 * s, (math.random() - 0.5) * 0.6 * s, 0)
+            shake *= 0.9
+        end
+    end)
+
+    local SUK_CUT_ID = 18618934824
+    local cutTemplate
+    local cok, cobjs = pcall(function() return game:GetObjects("rbxassetid://" .. SUK_CUT_ID) end)
+    if cok and cobjs and cobjs[1] then
+        cutTemplate = cobjs[1]
+        if not cutTemplate:IsA("Model") then
+            local wrap = Instance.new("Model")
+            for _, o in ipairs(cobjs) do o.Parent = wrap end
+            cutTemplate = wrap
+        end
+    end
+
+    local cutBaseSize = 1
+    if cutTemplate then
+        pcall(function()
+            local s = cutTemplate:GetExtentsSize()
+            cutBaseSize = math.max(s.X, s.Y, s.Z, 0.01)
+        end)
+    end
+
+    local function spawnCut(pos, dir)
+        if not cutTemplate then return end
+        local m = cutTemplate:Clone()
+        for _, p in ipairs(m:GetDescendants()) do
+            if p:IsA("BasePart") then
+                p.Anchored = true
+                p.CanCollide = false
+                p.CanQuery = false
+                p.CanTouch = false
+            elseif p:IsA("ParticleEmitter") or p:IsA("Trail") or p:IsA("Beam") then
+                p.Enabled = true
+            elseif p:IsA("Script") or p:IsA("LocalScript") then
+                p:Destroy()
+            end
+        end
+        local targetSize = math.random(45, 95)
+        pcall(function() m:ScaleTo(targetSize / cutBaseSize) end)
+        m:PivotTo(CFrame.lookAt(pos, pos + dir))
+        m.Parent = folder
+        Debris:AddItem(m, 1.2)
+    end
+
+    local DOMAIN_R = 230
+    local st = os.clock()
+    while os.clock() - st < 10 and not sukAbort and myHrp.Parent and myHum.Health > 0 do
+        shake = math.min(shake + 0.12, 1.4)
+        for _ = 1, 6 do
+            local ang = math.random() * math.pi * 2
+            local r = math.sqrt(math.random()) * DOMAIN_R
+            local pos = C + Vector3.new(math.cos(ang) * r, 5 + math.random() * 120, math.sin(ang) * r)
+            local dir = Vector3.new(math.random() - 0.5, (math.random() - 0.5) * 0.8, math.random() - 0.5)
+            if dir.Magnitude < 0.05 then dir = Vector3.new(1, 0, 0) end
+            spawnCut(pos, dir.Unit)
+        end
+        for _ = 1, 2 do
+            local pos = myHrp.Position + Vector3.new(math.random(-25, 25), math.random(0, 15), math.random(-25, 25))
+            local dir = Vector3.new(math.random() - 0.5, (math.random() - 0.5) * 0.6, math.random() - 0.5)
+            if dir.Magnitude < 0.05 then dir = Vector3.new(1, 0, 0) end
+            spawnCut(pos, dir.Unit)
+        end
+        task.wait(0.12)
+    end
+
+    pcall(function() RunService:UnbindFromRenderStep(shakeName) end)
+    pcall(function()
+        myHrp.AssemblyLinearVelocity = Vector3.zero
+        myHrp.CFrame = returnCF
+    end)
+    if atm then atm:Destroy() end
+    if sky then sky:Destroy() end
+    for k, v in pairs(saved) do
+        pcall(function() Lighting[k] = v end)
+    end
+    for _, a in ipairs(hiddenAtm) do pcall(function() a.Parent = Lighting end) end
+    for _, a in ipairs(hiddenSky) do pcall(function() a.Parent = Lighting end) end
+    sHum.WalkSpeed = 16
+    pcall(function() folder:Destroy() end)
+    sukBusy = false
+end
+
+local function gojoResolve(id)
+    if type(id) ~= "string" or id == "" then return "" end
+    if id:find("rbxassetid://") or id:find("rbxasset://") or id:find("http") then return id end
+    return "rbxassetid://" .. id
+end
+
+local function gojoTw(obj, t, props, style, dir)
+    local tw = TweenService:Create(obj, TweenInfo.new(t, style or Enum.EasingStyle.Quad, dir or Enum.EasingDirection.Out), props)
+    tw:Play()
+    return tw
+end
+
+local function gojoMkp(parent, size, cf, color, mat, transp, shape)
+    local p = Instance.new("Part")
+    p.Anchored = true
+    p.CanCollide = false
+    p.CanQuery = false
+    p.CanTouch = false
+    p.CastShadow = false
+    if shape then p.Shape = shape end
+    p.Size = size
+    p.CFrame = cf
+    p.Color = color
+    p.Material = mat or Enum.Material.SmoothPlastic
+    p.Transparency = transp or 0
+    p.Parent = parent
+    return p
+end
+
+local function gojoCircle(parent, scale, color, z, transp)
+    local f = Instance.new("Frame")
+    f.AnchorPoint = Vector2.new(.5, .5)
+    f.Position = UDim2.fromScale(.5, .5)
+    f.Size = UDim2.fromScale(scale, scale)
+    f.BackgroundColor3 = color
+    f.BackgroundTransparency = transp or 0
+    f.BorderSizePixel = 0
+    f.ZIndex = z
+    Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+    f.Parent = parent
+    return f
+end
+
+local function gojoRing(parent, scale, thickness, color, z, transp)
+    local f = gojoCircle(parent, scale, color, z, 1)
+    local s = Instance.new("UIStroke", f)
+    s.Color = color
+    s.Thickness = thickness
+    s.Transparency = transp or 0
+    s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    return f, s
+end
+
+local function gojoBuildHole(adornee, studs)
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "VoidEye"
+    bb.Adornee = adornee
+    bb.Size = UDim2.fromScale(studs, studs)
+    bb.LightInfluence = 0
+    bb.AlwaysOnTop = false
+    bb.MaxDistance = 100000
+    bb.ResetOnSpawn = false
+    bb.Parent = PlayerGui
+
+    local rootF = Instance.new("Frame", bb)
+    rootF.Size = UDim2.fromScale(1, 1)
+    rootF.BackgroundTransparency = 1
+    rootF.Name = "Root"
+
+    local L = {}
+    L.glow = gojoCircle(rootF, 1.0, Color3.fromRGB(120, 160, 255), 1, .85)
+    local gg = Instance.new("UIGradient", L.glow)
+    gg.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, .2),
+        NumberSequenceKeypoint.new(.5, .7),
+        NumberSequenceKeypoint.new(1, .2)
+    })
+
+    L.gold, L.goldStroke = gojoRing(rootF, .95, 7, Color3.fromRGB(255, 225, 90), 2, .1)
+    L.olive, L.oliveStroke = gojoRing(rootF, .9, 18, GOJO_OLIVE, 2, .15)
+    local og = Instance.new("UIGradient", L.oliveStroke)
+    og.Color = ColorSequence.new(Color3.fromRGB(230, 225, 190), Color3.fromRGB(150, 145, 100))
+    L.oliveGrad = og
+    L.olive2, L.olive2Stroke = gojoRing(rootF, .82, 6, Color3.fromRGB(240, 236, 210), 2, .3)
+
+    L.rainbow, L.rainbowStroke = gojoRing(rootF, .74, 10, GOJO_WHITE, 3, 0)
+    L.rainbowGrad = Instance.new("UIGradient", L.rainbowStroke)
+    L.rainbowGrad.Color = GOJO_RAINBOW
+    L.rainbowGrad.Transparency = NumberSequence.new({
+        NumberSequenceKeypoint.new(0, 0),
+        NumberSequenceKeypoint.new(.35, .1),
+        NumberSequenceKeypoint.new(.6, .75),
+        NumberSequenceKeypoint.new(.85, .2),
+        NumberSequenceKeypoint.new(1, 0)
+    })
+    L.rainbowThin, L.rainbowThinStroke = gojoRing(rootF, .7, 3, GOJO_WHITE, 3, 0)
+    L.rainbowThinGrad = Instance.new("UIGradient", L.rainbowThinStroke)
+    L.rainbowThinGrad.Color = GOJO_RAINBOW
+
+    L.swirl = gojoCircle(rootF, .68, Color3.fromRGB(150, 160, 210), 4, 0)
+    L.swirlGrad = Instance.new("UIGradient", L.swirl)
+    L.swirlGrad.Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(230, 235, 255)),
+        ColorSequenceKeypoint.new(.25, Color3.fromRGB(90, 100, 150)),
+        ColorSequenceKeypoint.new(.5, Color3.fromRGB(200, 210, 245)),
+        ColorSequenceKeypoint.new(.75, Color3.fromRGB(70, 80, 130)),
+        ColorSequenceKeypoint.new(1, Color3.fromRGB(230, 235, 255)),
+    })
+
+    L.wisps = {}
+    for i = 1, 6 do
+        local w, ws = gojoRing(rootF, .66 - i * .025, 4 + (i % 3) * 2, GOJO_WHITE, 5, .35)
+        local wg = Instance.new("UIGradient", ws)
+        wg.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 1),
+            NumberSequenceKeypoint.new(.2, .2),
+            NumberSequenceKeypoint.new(.45, 1),
+            NumberSequenceKeypoint.new(1, 1)
+        })
+        wg.Rotation = i * 60
+        L.wisps[i] = { g = wg, speed = (40 + i * 18) * (i % 2 == 0 and -1 or 1) }
+    end
+
+    L.coreEdge = gojoCircle(rootF, .43, Color3.fromRGB(20, 22, 40), 6, .3)
+    L.core = gojoCircle(rootF, .4, Color3.new(0, 0, 0), 7, 0)
+
+    L.splats = {}
+    for i = 1, 26 do
+        local ang = math.random() * math.pi * 2
+        local d = .1 + math.random() * .32
+        local s = .015 + math.random() * .05
+        local sp = Instance.new("Frame", rootF)
+        sp.AnchorPoint = Vector2.new(.5, .5)
+        sp.Position = UDim2.fromScale(.5 + math.cos(ang) * d, .5 + math.sin(ang) * d)
+        sp.Size = UDim2.fromScale(s * (1 + math.random() * 1.5), s)
+        sp.Rotation = math.random(0, 360)
+        sp.BackgroundColor3 = GOJO_WHITE
+        sp.BackgroundTransparency = 0
+        sp.BorderSizePixel = 0
+        sp.ZIndex = 8
+        Instance.new("UICorner", sp).CornerRadius = UDim.new(1, 0)
+        L.splats[i] = sp
+    end
+
+    L.splash = {}
+    local function blob(x, y, w, h, rot)
+        local f = Instance.new("Frame")
+        f.AnchorPoint = Vector2.new(.5, .5)
+        f.Position = UDim2.fromScale(x, y)
+        f.Size = UDim2.fromScale(0, 0)
+        f.Rotation = rot or 0
+        f.BackgroundColor3 = GOJO_WHITE
+        f.BorderSizePixel = 0
+        f.ZIndex = 9
+        Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+        f.Parent = rootF
+        L.splash[#L.splash + 1] = { f = f, w = w, h = h }
+    end
+    for _ = 1, 26 do
+        local a, d = math.random() * math.pi * 2, math.random() * .13
+        local s = .05 + math.random() * .11
+        blob(.5 + math.cos(a) * d, .5 + math.sin(a) * d, s * (1 + math.random()), s, math.random(0, 360))
+    end
+    for _ = 1, 34 do
+        local a, d = math.random() * math.pi * 2, .12 + math.random() * .3
+        local s = .01 + math.random() * .035
+        blob(.5 + math.cos(a) * d, .5 + math.sin(a) * d, s * (1 + math.random() * 2), s, math.random(0, 360))
+    end
+    for _ = 1, 8 do
+        local a, d = math.random() * math.pi * 2, .15 + math.random() * .25
+        blob(.5 + math.cos(a) * d, .5 + math.sin(a) * d, .12 + math.random() * .1, .008, math.deg(a))
+    end
+
+    rootF.Size = UDim2.fromScale(0, 0)
+    rootF.AnchorPoint = Vector2.new(.5, .5)
+    rootF.Position = UDim2.fromScale(.5, .5)
+    return bb, rootF, L
+end
+
+local function runGojoDomain(senderName, targetName)
+    local sp = Players:FindFirstChild(senderName)
+    local sc = sp and sp.Character
+    local sh = sc and sc:FindFirstChild("HumanoidRootPart")
+    local sHum = sc and sc:FindFirstChildOfClass("Humanoid")
+    if gojoBusy or not sh or not sHum or sHum.Health <= 0 then return end
+
+    local left = math.max(gojoCdEnd - os.clock(), 0)
+    if left > 0 then
+        notifyDomain("Gojo", "Recarga: " .. math.ceil(left) .. "s")
+        return
+    end
+
+    gojoBusy = true
+    gojoAbort = false
+    gojoToken = gojoToken + 1
+    local token = gojoToken
+
+    local tname = string.lower(tostring(targetName or ""))
+    local iAmCaster = (senderName == LocalPlayer.Name)
+    local nameIsMe = (string.lower(LocalPlayer.Name) == tname or string.lower(LocalPlayer.DisplayName) == tname)
+    local iAmTarget = nameIsMe and not iAmCaster
+    local participant = iAmCaster or iAmTarget
+
+    local myChar = LocalPlayer.Character
+    local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+    if participant and (not myHrp or not myHum or myHum.Health <= 0) then
+        gojoBusy = false
+        return
+    end
+
+    local casterPos = sh.Position
+    local near = participant or (myHrp ~= nil and (myHrp.Position - casterPos).Magnitude <= 300)
+
+    local function alive()
+        return gojoToken == token and not gojoAbort
+            and sc.Parent ~= nil and sh.Parent ~= nil and sHum.Health > 0
+    end
+
+    local C = Vector3.new(((tonumber(sp.UserId) or 0) % 40) * 800, 6000, 0)
+    local casterSpot = CFrame.lookAt(C + Vector3.new(-6, 4, -12), C + Vector3.new(-6, 4, 80))
+    local targetSpot = CFrame.lookAt(C + Vector3.new(7, 4, 8), C + Vector3.new(7, 4, 90))
+    local holeC = C + Vector3.new(0, 18, 118)
+
+    local oldWS = myHum and myHum.WalkSpeed or 16
+    local oldJP = myHum and myHum.JumpPower or 50
+    local oldCasterWS = sHum.WalkSpeed
+
+    local folder = Instance.new("Folder")
+    folder.Name = "GojoDomain"
+    folder.Parent = workspace
+
+    local cam = workspace.CurrentCamera
+    local oldFov = cam and cam.FieldOfView or 70
+    local renderName = "GojoRender" .. tostring(math.random(1, 1000000))
+    local saved, hiddenAtm, hiddenSky = {}, {}, {}
+    local cc, bloom, gui, flash, domainSky, bb, domainSnd
+    local running, paralyzed, teleported = true, false, false
+    local frozen = {}
+    local casterTrack
+    local returnCF
+    local aimFrames = 0
+    local oldLook = cam and cam.CFrame.LookVector or Vector3.new(0, 0, -1)
+    local T0 = os.clock()
+
+    local function waitUntil(t)
+        while alive() and os.clock() - T0 < t do task.wait() end
+        return alive()
+    end
+
+    local ok, err = pcall(function()
+        if near then
+            local sphere = gojoMkp(folder, Vector3.new(1, 1, 1), CFrame.new(casterPos), Color3.new(0, 0, 0), nil, 0, Enum.PartType.Ball)
+            local shell = gojoMkp(folder, Vector3.new(1, 1, 1), CFrame.new(casterPos), GOJO_CYAN, Enum.Material.Neon, 0.85, Enum.PartType.Ball)
+            gojoTw(sphere, 0.8, { Size = Vector3.new(24, 24, 24) }, Enum.EasingStyle.Back)
+            gojoTw(shell, 0.8, { Size = Vector3.new(28, 28, 28) }, Enum.EasingStyle.Back)
+            task.delay(1.15, function()
+                pcall(function()
+                    gojoTw(sphere, 0.35, { Size = Vector3.new(1, 1, 1) })
+                    gojoTw(shell, 0.35, { Size = Vector3.new(1, 1, 1), Transparency = 1 })
+                end)
+            end)
+            if casterTrack == nil then
+                local hum = sc:FindFirstChildOfClass("Humanoid")
+                local animator = hum and (hum:FindFirstChildOfClass("Animator") or hum:FindFirstChild("Animator"))
+                if animator then
+                    local anim = Instance.new("Animation")
+                    anim.AnimationId = GOJO_ANIM
+                    local okA, track = pcall(function() return animator:LoadAnimation(anim) end)
+                    if okA and track then
+                        pcall(function() track:Play() end)
+                        casterTrack = track
+                    end
+                end
+            end
+        end
+        if iAmCaster then sHum.WalkSpeed = 0 end
+
+        if GOJO_SOUND ~= "" and near then
+            domainSnd = Instance.new("Sound")
+            domainSnd.SoundId = GOJO_SOUND
+            domainSnd.Volume = 4
+            domainSnd.Looped = false
+            domainSnd.Parent = participant and SoundService or sh
+            domainSnd:Play()
+            Debris:AddItem(domainSnd, 60)
+        end
+
+        local lineData, smokes, splashE, stars = {}, {}, {}, nil
+        local inkGroup
+        local linesOn = false
+        local L
+
+        local function setLook(kind, t)
+            local p
+            if kind == "A" then
+                p = { Ambient = Color3.fromRGB(70, 25, 100), OutdoorAmbient = Color3.fromRGB(50, 20, 85), Brightness = 0.3,
+                      ClockTime = 0, FogColor = Color3.fromRGB(22, 6, 40), FogStart = 120, FogEnd = 1000, ExposureCompensation = 0 }
+            else
+                p = { Ambient = Color3.fromRGB(25, 55, 85), OutdoorAmbient = Color3.fromRGB(18, 40, 70), Brightness = 0.3,
+                      ClockTime = 0, FogColor = Color3.fromRGB(3, 12, 22), FogStart = 250, FogEnd = 1800, ExposureCompensation = 0 }
+            end
+            pcall(function()
+                if t <= 0 then
+                    for k, v in pairs(p) do Lighting[k] = v end
+                else
+                    gojoTw(Lighting, t, p)
+                end
+            end)
+        end
+
+        if participant then
+            for _, k in ipairs(GOJO_LIGHT_KEYS) do pcall(function() saved[k] = Lighting[k] end) end
+            pcall(function()
+                for _, c in ipairs(Lighting:GetChildren()) do
+                    if c:IsA("Atmosphere") then table.insert(hiddenAtm, c) c.Parent = nil
+                    elseif c:IsA("Sky") then table.insert(hiddenSky, c) c.Parent = nil end
+                end
+            end)
+
+            gui = Instance.new("ScreenGui")
+            gui.Name = "GojoDomainGui"
+            gui.IgnoreGuiInset = true
+            gui.ResetOnSpawn = false
+            gui.DisplayOrder = 60
+            gui.Parent = PlayerGui
+
+            flash = Instance.new("Frame")
+            flash.Size = UDim2.new(1, 0, 1, 0)
+            flash.BackgroundColor3 = GOJO_WHITE
+            flash.BorderSizePixel = 0
+            flash.BackgroundTransparency = 1
+            flash.ZIndex = 100
+            flash.Parent = gui
+
+            cc = Instance.new("ColorCorrectionEffect")
+            cc.Parent = Lighting
+            bloom = Instance.new("BloomEffect")
+            bloom.Intensity = 0
+            bloom.Size = 40
+            bloom.Threshold = 0.8
+            bloom.Parent = Lighting
+            gojoTw(bloom, 1.0, { Intensity = 2.2, Size = 60 })
+            if cam then gojoTw(cam, 1.0, { FieldOfView = oldFov - 12 }) end
+
+            domainSky = Instance.new("Sky")
+            domainSky.Name = "GojoCosmos"
+            local face = gojoResolve(GOJO_COSMOS_SKY)
+            domainSky.SkyboxBk = face
+            domainSky.SkyboxDn = face
+            domainSky.SkyboxFt = face
+            domainSky.SkyboxLf = face
+            domainSky.SkyboxRt = face
+            domainSky.SkyboxUp = face
+            domainSky.StarCount = 4000
+            domainSky.CelestialBodiesShown = false
+            domainSky.Parent = Lighting
+
+            local function solid(size, off)
+                local b = gojoMkp(folder, size, CFrame.new(C + off), GOJO_WHITE, nil, 1)
+                b.CanCollide = true
+            end
+            solid(Vector3.new(170, 4, 170), Vector3.new(0, -2, 0))
+            solid(Vector3.new(4, 260, 170), Vector3.new(-85, 110, 0))
+            solid(Vector3.new(4, 260, 170), Vector3.new(85, 110, 0))
+            solid(Vector3.new(170, 260, 4), Vector3.new(0, 110, -85))
+            solid(Vector3.new(170, 260, 4), Vector3.new(0, 110, 85))
+            solid(Vector3.new(170, 4, 170), Vector3.new(0, 240, 0))
+
+            local starPart = gojoMkp(folder, Vector3.new(460, 460, 460), CFrame.new(C + Vector3.new(0, 100, 0)), GOJO_WHITE, nil, 1)
+            stars = Instance.new("ParticleEmitter")
+            pcall(function()
+                stars.Shape = Enum.ParticleEmitterShape.Box
+                stars.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+                stars.ShapeInOut = Enum.ParticleEmitterShapeInOut.InAndOut
+            end)
+            stars.Rate = gojoLow and 20 or 45
+            stars.Lifetime = NumberRange.new(6, 10)
+            stars.Speed = NumberRange.new(0, 2)
+            stars.Size = NumberSequence.new({
+                NumberSequenceKeypoint.new(0, 0),
+                NumberSequenceKeypoint.new(0.2, 5),
+                NumberSequenceKeypoint.new(0.8, 5),
+                NumberSequenceKeypoint.new(1, 0)
+            })
+            stars.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, GOJO_WHITE),
+                ColorSequenceKeypoint.new(0.6, GOJO_CYAN),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(190, 150, 255))
+            })
+            stars.LightEmission = 1
+            stars.LightInfluence = 0
+            stars.Parent = starPart
+            stars:Emit(gojoLow and 80 or 200)
+
+            local cols = { Color3.fromRGB(255, 40, 220), Color3.fromRGB(180, 50, 255), Color3.fromRGB(255, 45, 90), Color3.fromRGB(255, 170, 255) }
+            for i = 1, (gojoLow and 36 or 70) do
+                local side = (i % 2 == 0) and 1 or -1
+                local V = C + Vector3.new(0, 20, 320 * side)
+                local d = Vector3.new((math.random() - 0.5) * 1.8, (math.random() - 0.5) * 1.2, -side * (0.5 + math.random() * 0.8)).Unit
+                local len = 60 + math.random() * 160
+                local p = gojoMkp(folder, Vector3.new(0.5, 0.5, len), CFrame.new(V), cols[math.random(#cols)], Enum.Material.Neon, 1)
+                lineData[i] = { part = p, V = V, d = d, r = 60 + math.random() * 500, sp = 260 + math.random() * 420 }
+            end
+
+            local teal = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, Color3.fromRGB(60, 140, 170)),
+                ColorSequenceKeypoint.new(0.5, Color3.fromRGB(30, 80, 115)),
+                ColorSequenceKeypoint.new(1, Color3.fromRGB(12, 30, 55))
+            })
+            local nSmoke = gojoLow and 7 or 12
+            for i = 1, nSmoke do
+                local a = (i / nSmoke) * math.pi * 2
+                local rad = 200 + math.random() * 120
+                local pos = C + Vector3.new(math.cos(a) * rad, 20 + math.random() * 120, math.sin(a) * rad)
+                local sPart = gojoMkp(folder, Vector3.new(4, 4, 4), CFrame.new(pos), GOJO_WHITE, nil, 1)
+                local e = Instance.new("ParticleEmitter")
+                e.Texture = GOJO_SMOKE
+                e.Rate = gojoLow and 1.2 or 2.5
+                e.Lifetime = NumberRange.new(14, 20)
+                e.Speed = NumberRange.new(2, 6)
+                e.SpreadAngle = Vector2.new(180, 180)
+                e.Rotation = NumberRange.new(0, 360)
+                e.RotSpeed = NumberRange.new(-6, 6)
+                e.Drag = 0.5
+                e.LightEmission = 0.35
+                e.LightInfluence = 0
+                e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 160), NumberSequenceKeypoint.new(1, 320) })
+                e.Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(0.25, 0.55),
+                    NumberSequenceKeypoint.new(0.75, 0.7),
+                    NumberSequenceKeypoint.new(1, 1)
+                })
+                e.Color = teal
+                e.Enabled = false
+                e.Parent = sPart
+                smokes[#smokes + 1] = e
+            end
+
+            for _, off in ipairs({ Vector3.new(130, 30, 110), Vector3.new(105, -10, 135), Vector3.new(150, 60, 140) }) do
+                local sPart = gojoMkp(folder, Vector3.new(4, 4, 4), CFrame.new(C + off), GOJO_WHITE, nil, 1)
+                local e = Instance.new("ParticleEmitter")
+                e.Texture = GOJO_SMOKE
+                e.Rate = gojoLow and 3 or 6
+                e.Lifetime = NumberRange.new(4, 7)
+                e.Speed = NumberRange.new(4, 14)
+                e.SpreadAngle = Vector2.new(180, 180)
+                e.Rotation = NumberRange.new(0, 360)
+                e.RotSpeed = NumberRange.new(-40, 40)
+                e.Drag = 1.2
+                e.LightEmission = 0.8
+                e.LightInfluence = 0
+                e.Size = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 14),
+                    NumberSequenceKeypoint.new(0.5, 32),
+                    NumberSequenceKeypoint.new(1, 44)
+                })
+                e.Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(0.15, 0.1),
+                    NumberSequenceKeypoint.new(0.7, 0.45),
+                    NumberSequenceKeypoint.new(1, 1)
+                })
+                e.Color = ColorSequence.new(GOJO_WHITE, Color3.fromRGB(200, 225, 245))
+                e.Enabled = false
+                e.Parent = sPart
+                splashE[#splashE + 1] = e
+            end
+
+            do
+                local backWall = gojoMkp(folder, Vector3.new(900, 450, 1), CFrame.new(C + Vector3.new(0, 90, 360)), GOJO_WHITE, nil, 1)
+                local sgui = Instance.new("SurfaceGui")
+                sgui.Face = Enum.NormalId.Front
+                sgui.SizingMode = Enum.SurfaceGuiSizingMode.FixedSize
+                sgui.CanvasSize = Vector2.new(1800, 900)
+                sgui.LightInfluence = 0
+                sgui.AlwaysOnTop = false
+                sgui.Parent = backWall
+                inkGroup = Instance.new("CanvasGroup")
+                inkGroup.Size = UDim2.fromScale(1, 1)
+                inkGroup.BackgroundTransparency = 1
+                inkGroup.GroupTransparency = 1
+                inkGroup.Parent = sgui
+                local function blob(cx, cy, px, col, tr)
+                    local f = Instance.new("Frame")
+                    f.AnchorPoint = Vector2.new(0.5, 0.5)
+                    f.Position = UDim2.fromScale(cx, cy)
+                    f.Size = UDim2.fromOffset(px, px * (0.7 + math.random() * 0.6))
+                    f.Rotation = math.random(0, 360)
+                    f.BackgroundColor3 = col
+                    f.BackgroundTransparency = tr
+                    f.BorderSizePixel = 0
+                    Instance.new("UICorner", f).CornerRadius = UDim.new(1, 0)
+                    f.Parent = inkGroup
+                end
+                for _ = 1, (gojoLow and 7 or 12) do
+                    local cx, cy = 0.06 + math.random() * 0.88, 0.1 + math.random() * 0.8
+                    for _ = 1, 9 do
+                        local a, d = math.random() * math.pi * 2, math.random() * 0.07
+                        local bx, by = cx + math.cos(a) * d * 0.5, cy + math.sin(a) * d
+                        local px = 40 + math.random() * 150
+                        blob(bx, by, px * 1.5, Color3.fromRGB(190, 225, 255), 0.6)
+                        blob(bx, by, px, GOJO_WHITE, 0.03)
+                    end
+                end
+            end
+
+            local rt0 = os.clock()
+            RunService:BindToRenderStep(renderName, Enum.RenderPriority.Camera.Value + 1, function(dt)
+                local t = os.clock() - rt0
+                if aimFrames > 0 and cam and myHrp and myHrp.Parent then
+                    aimFrames = aimFrames - 1
+                    local p = myHrp.Position
+                    cam.CFrame = CFrame.lookAt(p + Vector3.new(0, 4, -13), p + Vector3.new(0, 6, 40))
+                end
+                if linesOn then
+                    for _, ln in ipairs(lineData) do
+                        ln.r = ln.r + ln.sp * dt
+                        if ln.r > 650 then ln.r = 40 end
+                        local pos = ln.V + ln.d * ln.r
+                        ln.part.CFrame = CFrame.lookAt(pos, pos + ln.d)
+                    end
+                end
+                if L then
+                    L.rainbowGrad.Rotation = (L.rainbowGrad.Rotation + 22 * dt) % 360
+                    L.swirlGrad.Rotation = (L.swirlGrad.Rotation - 12 * dt) % 360
+                    for _, w in ipairs(L.wisps) do
+                        w.g.Rotation = (w.g.Rotation + w.speed * dt) % 360
+                    end
+                end
+                if iAmTarget and paralyzed and cam then
+                    cam.FieldOfView = oldFov + math.sin(t * 7) * 3
+                    cam.CFrame = cam.CFrame * CFrame.Angles(
+                        (math.random() - 0.5) * 0.008, (math.random() - 0.5) * 0.008, (math.random() - 0.5) * 0.012)
+                end
+            end)
+        end
+
+        if not waitUntil(0.9) then return end
+        if flash then gojoTw(flash, 0.25, { BackgroundTransparency = 0 }) end
+
+        if not waitUntil(1.15) then return end
+        if participant then
+            returnCF = myHrp.CFrame
+            myHrp.AssemblyLinearVelocity = Vector3.zero
+            myHrp.CFrame = iAmCaster and casterSpot or targetSpot
+            teleported = true
+            aimFrames = 12
+            if iAmTarget then
+                myHrp.Anchored = true
+                myHum.WalkSpeed = 0
+                myHum.JumpPower = 0
+                pcall(function() myHum.JumpHeight = 0 end)
+                pcall(function()
+                    local an = myHum:FindFirstChildOfClass("Animator") or myHum
+                    for _, tr in ipairs(an:GetPlayingAnimationTracks()) do
+                        tr:AdjustSpeed(0)
+                        table.insert(frozen, tr)
+                    end
+                end)
+                paralyzed = true
+            end
+            setLook("A", 0)
+            gojoTw(cc, 0.6, { TintColor = Color3.fromRGB(255, 190, 255), Saturation = 0.25, Contrast = 0.2 })
+            gojoTw(bloom, 0.6, { Intensity = 0.9, Size = 30 })
+            linesOn = true
+            for _, ln in ipairs(lineData) do gojoTw(ln.part, 0.5, { Transparency = 0.1 }) end
+            gojoTw(flash, 1.1, { BackgroundTransparency = 1 })
+            if cam then gojoTw(cam, 1.1, { FieldOfView = oldFov }) end
+        end
+
+        if not waitUntil(4.0) then return end
+        if casterTrack then pcall(function() casterTrack:Stop(0.5) end) end
+        if iAmCaster then pcall(function() sHum.WalkSpeed = oldCasterWS end) end
+
+        if participant then
+            for _, ln in ipairs(lineData) do gojoTw(ln.part, 0.9, { Transparency = 1 }) end
+            task.delay(1.0, function() linesOn = false end)
+            setLook("B", 1.2)
+            gojoTw(cc, 1.2, { TintColor = Color3.fromRGB(190, 225, 255), Saturation = 0.1, Contrast = 0.25 })
+            for _, e in ipairs(smokes) do e.Enabled = true e:Emit(6) end
+            for _, e in ipairs(splashE) do e.Enabled = true e:Emit(4) end
+
+            local holeAnchor = gojoMkp(folder, Vector3.new(1, 1, 1), CFrame.new(holeC), GOJO_WHITE, nil, 1)
+            local rootF
+            bb, rootF, L = gojoBuildHole(holeAnchor, GOJO_HOLE_STUDS)
+            gojoTw(rootF, 0.9, { Size = UDim2.fromScale(1, 1) }, Enum.EasingStyle.Back)
+            if inkGroup then gojoTw(inkGroup, 1.4, { GroupTransparency = 0 }) end
+            if cam then
+                gojoTw(cam, 0.3, { FieldOfView = oldFov - 8 })
+                task.delay(0.35, function()
+                    if running and cam then gojoTw(cam, 1.2, { FieldOfView = oldFov }, Enum.EasingStyle.Quint) end
+                end)
+            end
+        end
+
+        if not waitUntil(5.2) then return end
+        if participant and L then
+            task.delay(0.4, function()
+                if not running then return end
+                for _, s in ipairs(L.splash) do
+                    task.delay(math.random() * 0.25, function()
+                        if running and s.f.Parent then
+                            gojoTw(s.f, 0.35, { Size = UDim2.fromScale(s.w, s.h) }, Enum.EasingStyle.Back)
+                        end
+                    end)
+                end
+            end)
+        end
+
+        local h0 = (iAmTarget and myHum) and myHum.Health or 0
+        local st = os.clock()
+        while alive() and os.clock() - st < GOJO_HOLD do
+            if iAmTarget and myHum and myHum.Parent and myHum.Health > 0 then
+                local a = (os.clock() - st) / GOJO_HOLD
+                myHum.Health = math.min(myHum.Health, h0 * (1 - a))
+            end
+            task.wait()
+        end
+        if alive() and iAmTarget and myHum and myHum.Parent then
+            if myHrp then myHrp.Anchored = false end
+            paralyzed = false
+            myHum.Health = 0
+        end
+    end)
+
+    if not ok then warn("[Gojo] " .. tostring(err)) end
+
+    running = false
+    pcall(function() RunService:UnbindFromRenderStep(renderName) end)
+    pcall(function()
+        if flash then
+            flash.BackgroundColor3 = GOJO_WHITE
+            flash.BackgroundTransparency = 0.15
+        end
+        task.wait(0.2)
+        if participant and teleported and returnCF and myHrp and myHrp.Parent and myHum and myHum.Health > 0 then
+            myHrp.AssemblyLinearVelocity = Vector3.zero
+            myHrp.CFrame = returnCF
+            if cam then
+                for _ = 1, 6 do
+                    local p = myHrp.Position
+                    cam.CFrame = CFrame.lookAt(p - oldLook * 12 + Vector3.new(0, 3, 0), p + oldLook * 40)
+                    RunService.RenderStepped:Wait()
+                end
+            end
+        end
+    end)
+    pcall(function()
+        if iAmTarget then
+            if myHrp and myHrp.Parent and paralyzed then myHrp.Anchored = false end
+            if myHum and myHum.Parent then
+                myHum.WalkSpeed = oldWS
+                myHum.JumpPower = oldJP
+            end
+            for _, tr in ipairs(frozen) do pcall(function() tr:AdjustSpeed(1) end) end
+            paralyzed = false
+        end
+        if iAmCaster then sHum.WalkSpeed = oldCasterWS end
+        if casterTrack then casterTrack:Stop(0.3) end
+    end)
+    pcall(function() if cam then cam.FieldOfView = oldFov end end)
+    pcall(function() folder:Destroy() end)
+    pcall(function() if bb then bb:Destroy() end end)
+    pcall(function() if domainSky then domainSky:Destroy() end end)
+    pcall(function()
+        if domainSnd then
+            gojoTw(domainSnd, 0.8, { Volume = 0 })
+            Debris:AddItem(domainSnd, 1)
+        end
+    end)
+    pcall(function() if cc then cc:Destroy() end end)
+    pcall(function() if bloom then bloom:Destroy() end end)
+    for k, v in pairs(saved) do pcall(function() Lighting[k] = v end) end
+    for _, a in ipairs(hiddenAtm) do pcall(function() a.Parent = Lighting end) end
+    for _, a in ipairs(hiddenSky) do pcall(function() a.Parent = Lighting end) end
+    if flash then pcall(function() gojoTw(flash, 0.9, { BackgroundTransparency = 1 }) end) end
+    task.delay(1.0, function() pcall(function() if gui then gui:Destroy() end end) end)
+    if iAmCaster then gojoCdEnd = os.clock() + GOJO_COOLDOWN end
+    gojoBusy = false
 end
 
 local commandMap = {
@@ -1051,6 +2047,190 @@ cmdButton("/Fling", "Arremessa o jogador selecionado", "fling")
 cmdButton("/Castigo", "Manda o jogador selecionado para o castigo", "castigo")
 cmdButton("/Uncastigo", "Remove o jogador selecionado do castigo", "uncastigo")
 cmdButton("/Kick", "Remove o jogador selecionado da sessao", "kick")
+
+local MapTab = Window:Tab({
+    Title = "Map",
+    Icon = "map"
+})
+
+MapTab:Section({
+    Title = "Mapas",
+    TextXAlignment = "Left",
+    TextSize = 17
+})
+
+MapTab:Button({
+    Title = "Backrooms",
+    Desc = "Entrar no mapa Backrooms",
+    Callback = function()
+        if not isWhitelisted(LocalPlayer) then
+            notifyAccessDenied()
+            return
+        end
+        task.spawn(backrooms)
+    end
+})
+
+MapTab:Button({
+    Title = "Unbackrooms",
+    Desc = "Sair do mapa Backrooms",
+    Callback = function()
+        if not isWhitelisted(LocalPlayer) then
+            notifyAccessDenied()
+            return
+        end
+        task.spawn(unbackrooms)
+    end
+})
+
+local ExpansionTab = Window:Tab({
+    Title = "Expansão",
+    Icon = "flame"
+})
+
+ExpansionTab:Section({
+    Title = "Dominios",
+    TextXAlignment = "Left",
+    TextSize = 17
+})
+
+ExpansionTab:Button({
+    Title = "Sukuna",
+    Desc = "Santuario Malevolente",
+    Callback = function()
+        if not isWhitelisted(LocalPlayer) then
+            notifyAccessDenied()
+            return
+        end
+        task.spawn(function()
+            runSukunaDomain(LocalPlayer.Name)
+        end)
+    end
+})
+
+ExpansionTab:Button({
+    Title = "Gojo",
+    Desc = "Expansao Ilimitada",
+    Callback = function()
+        if not isWhitelisted(LocalPlayer) then
+            notifyAccessDenied()
+            return
+        end
+        task.spawn(function()
+            local target = TargetName
+            if not target or target == "" then
+                target = LocalPlayer.Name
+            end
+            runGojoDomain(LocalPlayer.Name, target)
+        end)
+    end
+})
+
+local ranks = {
+    fantasma1l40 = { "DONO", Color3.fromRGB(255, 215, 70) },
+    darkadm_ofc = { "ADMIN", Color3.fromRGB(100, 230, 255) },
+    NAME = { "INFLUENCER", Color3.fromRGB(255, 120, 220) },
+}
+
+local function killTag(p)
+    local c = p and p.Character
+    if not c then return end
+    for _, n in ipairs({ "RankTag", "RankFx" }) do
+        local o = c:FindFirstChild(n, true)
+        if o then o:Destroy() end
+    end
+end
+
+local function putTag(p)
+    if not p then return end
+    local info = ranks[string.lower(p.Name)]
+    local c = p.Character
+    if not c then return end
+    killTag(p)
+    if not info then return end
+
+    local hd = c:FindFirstChild("Head")
+    if not hd then return end
+    local role, cor = info[1], info[2]
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "RankTag"
+    bb.Adornee = hd
+    bb.Size = UDim2.fromOffset(220, 64)
+    bb.StudsOffset = Vector3.new(0, 2.5, 0)
+    bb.AlwaysOnTop = true
+    bb.MaxDistance = 1500
+    bb.Parent = hd
+
+    local lb = Instance.new("TextLabel")
+    lb.Size = UDim2.fromScale(1, 1)
+    lb.BackgroundTransparency = 1
+    lb.Text = role
+    lb.Font = Enum.Font.GothamBlack
+    lb.TextScaled = true
+    lb.TextColor3 = Color3.new(1, 1, 1)
+    lb.TextStrokeTransparency = 0
+    lb.TextStrokeColor3 = Color3.new(0, 0, 0)
+    lb.Parent = bb
+
+    local gr = Instance.new("UIGradient")
+    gr.Color = ColorSequence.new(Color3.new(1, 1, 1), cor)
+    gr.Parent = lb
+
+    local st = Instance.new("UIStroke")
+    st.Color = cor
+    st.Thickness = 2
+    st.Transparency = 0.15
+    st.Parent = lb
+
+    local tr = c:FindFirstChild("UpperTorso") or c:FindFirstChild("Torso")
+    if tr then
+        local fx = Instance.new("ParticleEmitter")
+        fx.Name = "RankFx"
+        fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        fx.Rate = 10
+        fx.Lifetime = NumberRange.new(0.8, 1.6)
+        fx.Speed = NumberRange.new(1, 3)
+        fx.SpreadAngle = Vector2.new(180, 180)
+        fx.Rotation = NumberRange.new(0, 360)
+        fx.RotSpeed = NumberRange.new(-30, 30)
+        fx.Size = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0),
+            NumberSequenceKeypoint.new(0.3, 2.5),
+            NumberSequenceKeypoint.new(0.7, 1.8),
+            NumberSequenceKeypoint.new(1, 0)
+        })
+        fx.Transparency = NumberSequence.new({
+            NumberSequenceKeypoint.new(0, 0.1),
+            NumberSequenceKeypoint.new(0.6, 0.35),
+            NumberSequenceKeypoint.new(1, 1)
+        })
+        fx.Color = ColorSequence.new(cor, Color3.fromRGB(150, 220, 255))
+        fx.LightEmission = 1
+        fx.LightInfluence = 0
+        fx.Parent = tr
+    end
+end
+
+for _, p in ipairs(Players:GetPlayers()) do
+    putTag(p)
+    p.CharacterAdded:Connect(function()
+        task.wait(0.4)
+        putTag(p)
+    end)
+end
+
+Players.PlayerAdded:Connect(function(p)
+    putTag(p)
+    p.CharacterAdded:Connect(function()
+        task.wait(0.4)
+        putTag(p)
+    end)
+end)
+
+Players.PlayerRemoving:Connect(function(p)
+    killTag(p)
+end)
 
 task.delay(1, updateAllDropdowns)
 
