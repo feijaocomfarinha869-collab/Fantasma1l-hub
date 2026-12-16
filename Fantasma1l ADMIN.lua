@@ -140,6 +140,8 @@ local isTeleportingBackrooms = false
 local previousBackroomsCFrame = nil
 
 local SUK_AUDIO = "rbxassetid://9114239283"
+local SUK_CUT_ID = 18618934824
+local SUK_SHRINE_ID = 16303278003
 local sukBusy = false
 local sukAbort = false
 local SUK_ACCEPT = true
@@ -690,96 +692,38 @@ local function unbackrooms()
 end
 
 local function buildMalevolentShrine(parent)
-    local m = Instance.new("Model")
-    m.Name = "MalevolentShrine"
+    local loaded, map = pcall(function()
+        return game:GetObjects("rbxassetid://" .. SUK_SHRINE_ID)[1]
+    end)
 
-    local function part(name, size, cf, col, mat, tr)
-        local p = Instance.new("Part")
-        p.Name = name
-        p.Size = size
-        p.CFrame = cf
-        p.Color = col
-        p.Material = mat or Enum.Material.Slate
-        p.Transparency = tr or 0
-        p.Anchored = true
-        p.CanCollide = false
-        p.CanQuery = false
-        p.CanTouch = false
-        p.Parent = m
-        return p
+    if not (loaded and map) then
+        return nil
     end
 
-    local dark = Color3.fromRGB(14, 8, 10)
-    local red = Color3.fromRGB(140, 12, 18)
-    local bone = Color3.fromRGB(190, 175, 165)
-    local glow = Color3.fromRGB(255, 20, 30)
+    map.Name = "MalevolentShrine"
 
-    local base = part("Base", Vector3.new(110, 3, 110), CFrame.new(0, 0, 0), dark, Enum.Material.Slate)
-    m.PrimaryPart = base
-
-    part("BaseGlow", Vector3.new(104, 0.4, 104), CFrame.new(0, 1.6, 0), red, Enum.Material.Neon, 0.4)
-
-    for i = 1, 4 do
-        part("Step" .. i, Vector3.new(60 - i * 6, 1.2, 12), CFrame.new(0, 1.5 + (i - 1) * 1.2, -48 + (i - 1) * 5), dark)
+    for _, p in ipairs(map:GetDescendants()) do
+        if p:IsA("BasePart") then
+            p.Anchored = true
+            p.CanCollide = false
+            p.CanQuery = false
+            p.CanTouch = false
+        elseif p:IsA("Script") or p:IsA("LocalScript") then
+            p:Destroy()
+        end
     end
 
-    local pillarPos = {
-        { Vector3.new(-42, 22, -38), 44 },
-        { Vector3.new( 42, 22, -38), 44 },
-        { Vector3.new(-42, 22,  38), 44 },
-        { Vector3.new( 42, 22,  38), 44 },
-        { Vector3.new(-28, 18, -46), 36 },
-        { Vector3.new( 28, 18, -46), 36 },
-    }
-
-    for i, data in ipairs(pillarPos) do
-        local pos, h = data[1], data[2]
-        part("Pillar" .. i, Vector3.new(4, h, 4), CFrame.new(pos), dark)
-        part("PillarTrim" .. i, Vector3.new(5.2, 1.2, 5.2), CFrame.new(pos + Vector3.new(0, h / 2, 0)), red, Enum.Material.Neon, 0.25)
-        part("PillarRune" .. i, Vector3.new(4.4, 2, 4.4), CFrame.new(pos + Vector3.new(0, -h / 4, 0)), red, Enum.Material.Neon, 0.5)
+    if map:IsA("Model") then
+        map.PrimaryPart = map.PrimaryPart or map:FindFirstChildWhichIsA("BasePart", true)
+        if map.PrimaryPart then
+            map:SetPrimaryPartCFrame(CFrame.new(0, 0, 0))
+        end
+    elseif map:IsA("BasePart") then
+        map.CFrame = CFrame.new(0, 0, 0)
     end
 
-    part("Roof", Vector3.new(96, 4, 90), CFrame.new(0, 46, 0), dark, Enum.Material.Slate)
-    part("RoofEdge", Vector3.new(104, 2, 98), CFrame.new(0, 48.5, 0), red, Enum.Material.Neon, 0.3)
-
-    local ribs = 7
-    for i = 1, ribs do
-        local a = (i / (ribs + 1)) * math.pi
-        local z = -30 + i * 8
-        local y = 26 + math.sin(a) * 16
-        local w = 34 + math.sin(a) * 14
-        part("RibL" .. i, Vector3.new(w, 2.4, 2.2), CFrame.new(-w / 2 - 4, y, z) * CFrame.Angles(0, 0, math.rad(22)), bone, Enum.Material.Bone)
-        part("RibR" .. i, Vector3.new(w, 2.4, 2.2), CFrame.new( w / 2 + 4, y, z) * CFrame.Angles(0, 0, math.rad(-22)), bone, Enum.Material.Bone)
-    end
-
-    part("SkullCore", Vector3.new(22, 20, 22), CFrame.new(0, 26, -12), bone, Enum.Material.Bone)
-    part("Jaw", Vector3.new(18, 7, 18), CFrame.new(0, 15, -10), bone, Enum.Material.Bone)
-    part("HornL", Vector3.new(5, 26, 5), CFrame.new(-13, 40, -12) * CFrame.Angles(0, 0, math.rad(28)), dark)
-    part("HornR", Vector3.new(5, 26, 5), CFrame.new( 13, 40, -12) * CFrame.Angles(0, 0, math.rad(-28)), dark)
-    part("EyeL", Vector3.new(5, 2.6, 2.6), CFrame.new(-5.5, 27, -22.6), glow, Enum.Material.Neon)
-    part("EyeR", Vector3.new(5, 2.6, 2.6), CFrame.new( 5.5, 27, -22.6), glow, Enum.Material.Neon)
-
-    for i = 1, 9 do
-        local x = -8 + i * 1.6
-        part("Tooth" .. i, Vector3.new(1.4, 4, 1.4), CFrame.new(x * 1.4, 18.5, -19.5), bone, Enum.Material.Bone)
-    end
-
-    part("AuraFloor", Vector3.new(130, 0.2, 130), CFrame.new(0, 2, 0), glow, Enum.Material.Neon, 0.85)
-
-    local em = Instance.new("ParticleEmitter")
-    em.Texture = "rbxasset://textures/particles/fire_main.dds"
-    em.Rate = 60
-    em.Lifetime = NumberRange.new(1.5, 3)
-    em.Speed = NumberRange.new(2, 8)
-    em.SpreadAngle = Vector2.new(180, 180)
-    em.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3), NumberSequenceKeypoint.new(1, 0) })
-    em.Color = ColorSequence.new(Color3.fromRGB(255, 30, 20), Color3.fromRGB(120, 0, 0))
-    em.LightEmission = 1
-    em.LightInfluence = 0
-    em.Parent = base
-
-    m.Parent = parent
-    return m
+    map.Parent = parent
+    return map
 end
 
 local function runSukunaDomain(senderName)
@@ -945,22 +889,20 @@ local function runSukunaDomain(senderName)
     myHrp.CFrame = spawnSpot
     notifyDomain("Sukuna", "Santuario Malevolente ativado.")
 
-    if type(buildMalevolentShrine) == "function" then
-        local shrine = buildMalevolentShrine(folder)
-        if shrine and shrine.PrimaryPart then
-            local floorTop = C.Y + 2
-            local bcf, bs = shrine:GetBoundingBox()
-            local bo = shrine:GetPivot().Position.Y - (bcf.Position.Y - bs.Y / 2)
-            local tcf = CFrame.new(C.X, floorTop + bo, C.Z - 40)
-            local scf = tcf * CFrame.new(0, -45, 0)
-            shrine:PivotTo(scf)
-            for i = 1, 50 do
-                local a = i / 50
-                shrine:PivotTo(scf:Lerp(tcf, a * a * (3 - 2 * a)))
-                task.wait(0.015)
-            end
-            shrine:PivotTo(tcf)
+    local shrine = buildMalevolentShrine(folder)
+    if shrine and shrine.PrimaryPart then
+        local floorTop = C.Y + 2
+        local bcf, bs = shrine:GetBoundingBox()
+        local bo = shrine:GetPivot().Position.Y - (bcf.Position.Y - bs.Y / 2)
+        local tcf = CFrame.new(C.X, floorTop + bo, C.Z - 40)
+        local scf = tcf * CFrame.new(0, -45, 0)
+        shrine:PivotTo(scf)
+        for i = 1, 50 do
+            local a = i / 50
+            shrine:PivotTo(scf:Lerp(tcf, a * a * (3 - 2 * a)))
+            task.wait(0.015)
         end
+        shrine:PivotTo(tcf)
     end
 
     local cam = workspace.CurrentCamera
@@ -976,9 +918,8 @@ local function runSukunaDomain(senderName)
         end
     end)
 
-    local SUK_CUT_ID = 18618934824
     local cutTemplate
-    local cok, cobjs = pcall(function() return game:GetObjects("rbxassetid://" .. SUK_CUT_ID) end)
+    local cok, cobjs = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(SUK_CUT_ID)) end)
     if cok and cobjs and cobjs[1] then
         cutTemplate = cobjs[1]
         if not cutTemplate:IsA("Model") then
@@ -2273,10 +2214,11 @@ local function putTag(p)
         fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
         fx.Rate = 14
         fx.Lifetime = NumberRange.new(1.2, 2.4)
-        fx.Speed = NumberRange.new(0.5, 2.5)
+        fx.Speed = NumberRange.new(0, 0)
         fx.SpreadAngle = Vector2.new(180, 180)
         fx.Rotation = NumberRange.new(0, 360)
         fx.RotSpeed = NumberRange.new(-25, 25)
+        fx.LockedToPart = true
         fx.Size = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 0),
             NumberSequenceKeypoint.new(0.25, 6.5),
