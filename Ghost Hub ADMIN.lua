@@ -30,7 +30,7 @@ end)
 
 local COMMAND_WHITELIST = {
     ["fantasma1l40"] = true,
-    ["darkadm_ofc"] = true,
+    ["NOME"] = true,
 }
 
 local function isWhitelisted(player)
